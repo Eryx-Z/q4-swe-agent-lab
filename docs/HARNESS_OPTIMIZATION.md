@@ -11,8 +11,28 @@ This document summarizes the key harness mechanics, failure-mode forensics, and 
 Starting from a 9-tool baseline (`run_command`, `read_file`, `edit_file`, `write_file`, `get_status`, `submit_patch`, plus 3 code-graph retrieval tools):
 
 1. **Removing the 3 code-graph tools** eliminated noisy multi-KB graph dumps that accelerated context exhaustion without outperforming targeted `git grep -n`.
-2. **Removing `write_file`** eliminated the single largest source of "fake patches" and `/tmp` path-traversal / workspace-scratch pollution (`26.0%` fake scratch-only patches on a 6-tool base variant dropped to `2.0%–8.0%` with 5 tools, and `0.0%` when paired with clean git-hygiene checks).
+2. **Removing `write_file` (Schema-Level Surgery)** was motivated by a 390-trajectory tool-call audit (`1,061` total `write_file` calls):
+   - **`1,058 / 1,061` (`99.72%`)** of all `write_file` invocations were counterproductive: creating temporary reproduction scripts (`repro*.py`) in `/workspace`, modifying protected `test_*.py` files, or triggering sandbox path-traversal errors on `/tmp/...` paths (then falling back to writing scratch files in `/workspace`). The remaining `3 / 1,061` (`0.28%`) merely overwrote an existing 25-line file already editable via `edit_file`.
+   - Across `123` successful solves from 6 evaluated arms, **`0 / 123` (`0.0%`)** relied on `write_file` to create a new source file (`90.5%` of tasks modify only existing tracked files; rare new-file edits can still be executed via inline `python3 - <<'PY'`).
+   - Prompt-only bans against `write_file` failed due to "pink-elephant" recall; removing `write_file` from the tool schema eliminated mid-trajectory `repro.py` debugging loops (where agents burn 4–15 calls editing their own broken reproducer until budget exhaustion) and prevented untracked scratch files from being staged as 0-score "fake patches".
 3. **Zero-cost inspection tools (`get_status`, `submit_patch`)**: Treating status inspection and patch submission as zero-budget tools while capping billable exploration calls (`35` calls, `7.5` min) encourages early editing (by tool call 12) and clean submission before wall-clock exhaustion.
+
+### Single-Variable Ablation: 6-Tool (`+write_file`) vs. 5-Tool (`-write_file`, `N = 50` Paired)
+
+Controlling prompt text to be byte-identical except removing `write_file` references (evaluated with identical `35`-call budget on a 50-task paired Python SWE suite):
+
+| Forensic Funnel Metric (`N = 50` Paired) | 6-Tool (`+write_file`) | 5-Tool (`-write_file`) | Delta |
+| :--- | :---: | :---: | :---: |
+| **Resolved** | `18 / 50` (`36.0%`) | **`21 / 50` (`42.0%`)** | **`+3` (`+6.0 pp`)** |
+| Read `>= 1` gold target file | `46 / 50` (`92.0%`) | `45 / 50` (`90.0%`) | `-1` |
+| Edited `>= 1` gold target file (`hit_any_gold`) | `30 / 50` (`60.0%`) | **`35 / 50` (`70.0%`)** | **`+5` (`+10.0 pp`)** |
+| Conversion (`Resolved / hit_any_gold`) | `60.0%` (`18/30`) | `60.0%` (`21/35`) | `0.0 pp` (identical) |
+| Clean zero-scratch real source patches | `16 / 50` (`32.0%`) | **`27 / 50` (`54.0%`)** | **`+11` (`+68.8%`)** |
+| Fake scratch-only patches (`0` source edits) | `13 / 50` (`26.0%`) | **`9 / 50` (`18.0%`)** | **`-4` (`-30.8%`)** |
+| Median call index of 1st real source edit | `Call #19` | **`Call #15`** | **`4` calls earlier** |
+| Tasks running real repo `pytest` tests | `11 / 50` (`22.0%`) | **`19 / 50` (`38.0%`)** | **`+8` (`+72.7%`)** |
+
+**Causal Mechanism**: Conditional edit-to-solve conversion is identical (`60.0%` in both arms). Dropping `write_file` did not alter per-edit coding ability — it reclaimed 4–8 mid-trajectory calls previously burned debugging scratch `repro*.py` files (`edit_file` calls on scratch files fell `43 → 13`), shifting the first real source edit 4 turns earlier and increasing real repository test verification by `+72.7%`.
 
 The resulting minimal contract is enforced statically by [`prompt_audit.py`](../src/q4_swe_lab/harness/prompt_audit.py):
 
