@@ -1,0 +1,36 @@
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+
+# Model weights, datasets, and runtime outputs
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.jsonl
+*.jsonl.gz
+*.parquet
+*.npz
+*.tar.gz
+*.tgz
+*.zip
+*.log
+*.pid
+*.lock
+
+# Secrets and local environment
+.env
+.env.*
+*.pem
+*.key
+sessions.json*
+runs/
+logs/
+checkpoints/
+adapters/

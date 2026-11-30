@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "q4-swe-agent-lab"
+version = "0.1.0"
+description = "Single-GPU W4A16-CT LoRA post-training (ASFT, Forked MPO/BCO, Semi-Online RL), exact FP64 QR-SVD spectral adapter merging, zero-leakage agent data curation, and inference-time harness optimization for 31B coding agents."
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.11"
+dependencies = [
+    "torch>=2.4.0",
+    "safetensors>=0.4.0",
+    "jinja2>=3.1.0",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+transformers = [
+    "transformers>=4.49.0",
+    "tokenizers>=0.20.0",
+    "compressed-tensors>=0.9.0",
+]
+dev = [
+    "pytest>=8.0.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+addopts = "-q"
