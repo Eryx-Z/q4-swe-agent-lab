@@ -64,6 +64,27 @@
     "max_model_context_tokens": 32768,
     "group_temps": [0.7, 0.7, 0.7, 0.7, 0.7, 0.7]
   },
+  "presets": {
+    "phase1_iter2_tuned": {
+      "num_iters": 1,
+      "tasks_per_iter": 16,
+      "min_calibrated_tasks": 10,
+      "group_size": 6,
+      "group_temps": [0.85, 0.85, 0.85, 0.85, 0.85, 0.85],
+      "ppo_epochs": 2,
+      "grad_accum": 4,
+      "lr_a": 1.0e-5,
+      "lr_b": 4.0e-5,
+      "init_mode": "warm_start",
+      "ref_mode": "init_lora",
+      "adapter_name_prefix": "swe_rl_i2_r8",
+      "run_id": "swe_semi_online_cispo_i2_tuned_r8",
+      "clean_pass_efficiency_bonus_max": 0.12,
+      "require_mixed_pass_groups": true,
+      "bco_local_weight": 0.0,
+      "enable_live_compaction": true
+    }
+  },
   "circuit_breakers": {
     "step0_max_ratio_err_healthy": 1e-4,
     "step0_max_ratio_err_abort": 1e-3,

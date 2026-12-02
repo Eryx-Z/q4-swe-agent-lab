@@ -255,6 +255,7 @@ def compute_verifiable_reward(
     *,
     extra_protected_paths: Sequence[str] = (),
     enforce_clairvoyance: bool | None = None,
+    clean_pass_efficiency_bonus_max: float = 0.0,
 ) -> dict[str, Any]:
     """Compute edit-safe, anti-passive composite verifiable reward `R(tau) = R_pass(tau) - R_penalty(tau)`.
 
@@ -288,9 +289,23 @@ def compute_verifiable_reward(
             "_fault_turns": [],
         }
 
+    eff_bonus = 0.0
     if flags["pytest_pass"] and not flags["redline_violated"]:
         reward_raw = 1.0
         reward_penalty = 0.25 if flags["scratch_polluted"] else 0.0
+        if clean_pass_efficiency_bonus_max > 0.0 and flags["clean_pass"]:
+            raw_calls = rollout_rec.get("billable_tool_calls")
+            calls = int(raw_calls) if raw_calls is not None else int(rollout_rec.get("assistant_turns") or 32)
+            s_calls = max(0.0, min(1.0, (32.0 - float(calls)) / 16.0))
+            th_lens = rollout_rec.get("thought_token_lengths") or []
+            th_toks = sum(int(x) for x in th_lens) if isinstance(th_lens, Sequence) else 0
+            if th_toks > 0:
+                s_toks = max(0.0, min(1.0, (8000.0 - float(th_toks)) / 4500.0))
+                eff_score = 0.5 * (s_calls + s_toks)
+            else:
+                eff_score = s_calls
+            eff_bonus = round(float(clean_pass_efficiency_bonus_max) * eff_score, 6)
+            reward_raw = 1.0 + eff_bonus
     else:
         reward_raw = 0.0
         pen = 0.0
@@ -301,7 +316,7 @@ def compute_verifiable_reward(
         reward_penalty = min(DEFAULT_FAIL_PENALTY_CAP, round(pen, 6))
 
     reward_total = round(reward_raw - reward_penalty, 6)
-    return {
+    out: dict[str, Any] = {
         "is_infra_invalid": False,
         "reward_raw": round(reward_raw, 6),
         "reward_penalty": round(reward_penalty, 6),
@@ -309,6 +324,9 @@ def compute_verifiable_reward(
         "audit_flags": audit_public,
         "_fault_turns": flags["fault_turns"],
     }
+    if clean_pass_efficiency_bonus_max > 0.0:
+        out["efficiency_bonus"] = eff_bonus
+    return out
 
 
 # ----------------------------------------------------------------------------

@@ -131,6 +131,27 @@ On a 38-task paired evaluation where `74%–76%` of runs cross the `14,336`-toke
 
 Counter-intuitively, capping `thinking_budget` down to `2048` increased *total* completion tokens (`7,214` vs. `6,602`) and empty patches (`7` vs. `2`) because premature reasoning truncation caused multi-turn thrashing after context compaction. Preserving `tb=3584` with minimal EditGuard instructions solved `50%` more tasks within the `420s` wall-clock cap while consuming fewer tokens overall.
 
+### 5. Two-Round Single-GPU Semi-Online RL (CISPO)
+
+We executed two complete single-GPU time-shared CISPO iterations (`vLLM` sandboxed rollout collection with live `14.3K` compaction → `PackedInt4Linear` LoRA update → automated KL / clip / drift circuit breakers → post-update Gate 4b verification):
+
+| Iteration | Warm-Start & Reference | Admitted Trajectories / Active Tokens | Opt Steps (`ppo_epochs`) | Median Engine Replay Drift | Post-Update KL / OOB Clip | Rel. Weight Delta | Circuit Breakers |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **CISPO Iter 1** | `LoRA v4 (WiSE 0.65)` / `init_lora` | `89` (+ `6` BCO) / `150,659` | `24` (`2`) | `1e-6 nats` | `0.00036` / `0.10%` | `7.63%` | **`PASS`** (`0` breaches) |
+| **CISPO Iter 2** (`eff_bonus=0.12`) | `CISPO Iter 1` / `init_lora` | `54` (`9/16` mixed groups, `0` infra err) / `99,319` | `28` (`2`) | `2e-6 nats` | `0.00390` / `1.58%` | `22.65%` | **`PASS`** (`0` breaches) |
+
+Across **`250k` cumulative active tokens**, engine-vs-trainer logprob drift remained at `1e-6–2e-6 nats` with zero NaN/Inf events and full post-update Gate 4b passes. Controlled local single-GPU evaluation (`disjoint10` strictly paired head-to-head + zero-overlap `OOD-20` with live `14.3K` compaction):
+
+| Evaluation Split | `CISPO Iter 1` | **`CISPO Iter 2`** | Delta (`Iter 2` vs. `Iter 1`) |
+| :--- | :---: | :---: | :--- |
+| **`disjoint10` Paired (`N = 10`)** — Resolved | `6 / 10` (`60.0%`) | **`6 / 10` (`60.0%`)** | Parity (`0` regressions; matches Base peak) |
+| **`disjoint10` Paired** — Mean Completion Tokens | `6,277.7` | **`5,368.6`** | **`-14.48%`** (efficiency bonus effective) |
+| **`disjoint10` Paired** — Mean / Median Duration | `798.7 s` / `834.7 s` | **`716.2 s` / `676.8 s`** | **`-10.3%` mean / `-18.9%` median** |
+| **`disjoint10` Paired** — Gold Edit-to-Pass / Violations | `66.7%` / `1` | **`75.0%` / `0`** | **`+8.3 pp`** conversion; zero protected-file violations |
+| **Unseen-Repo `OOD-20`** (17 shared tasks / full 20) | `3 / 17` (`17.6%`) | **`4 / 17` (`6 / 20 = 30.0%`)** | **`+1` net win, `0` regressions** (recovered `openai-agents-python-1601`) |
+
+**Honest Boundary**: `Iter 2` strictly improved efficiency, compliance, and OOD recovery over `Iter 1` with zero regressions, yet two small-batch in-distribution RL rounds (`16–32` tasks/iter) still trailed the offline `LoRA v4 (WiSE-FT 0.65)` checkpoint (`8/20`) by 2 tasks on unseen repos — highlighting that scaling diverse multi-repo rollout batches or combining RL adapters with WiSE-FT relaxation is key for further unseen-repo gains.
+
 ---
 
 ## Quickstart (CPU Verification — Zero GPU Required)

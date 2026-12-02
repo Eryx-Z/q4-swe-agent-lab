@@ -42,6 +42,46 @@ class TestSemiOnlineRL(unittest.TestCase):
         self.assertTrue(r_bad["audit_flags"]["protected_touched"])
         self.assertLessEqual(r_bad["reward_total"], 0.0)
 
+    def test_clean_pass_efficiency_bonus_rewards_concise_clean_passes_only(self) -> None:
+        base_patch = (
+            "diff --git a/pkg/core.py b/pkg/core.py\n"
+            "--- a/pkg/core.py\n+++ b/pkg/core.py\n@@ -1 +1 @@\n-x = 1\n+x = 2\n"
+        )
+        fast_clean = {
+            "resolved": True,
+            "patch": base_patch,
+            "billable_tool_calls": 16,
+            "thought_token_lengths": [1500, 1500],
+            "messages": [
+                {"role": "assistant", "tool_calls": [{"function": {"name": "submit_patch", "arguments": {}}}]},
+            ],
+        }
+        slow_clean = {
+            "resolved": True,
+            "patch": base_patch,
+            "billable_tool_calls": 32,
+            "thought_token_lengths": [4500, 4500],
+            "messages": [
+                {"role": "assistant", "tool_calls": [{"function": {"name": "submit_patch", "arguments": {}}}]},
+            ],
+        }
+        failed = {
+            "resolved": False,
+            "patch": base_patch,
+            "billable_tool_calls": 12,
+            "thought_token_lengths": [1000],
+            "messages": [],
+        }
+        r_fast = rl_d.compute_verifiable_reward(fast_clean, clean_pass_efficiency_bonus_max=0.12)
+        r_slow = rl_d.compute_verifiable_reward(slow_clean, clean_pass_efficiency_bonus_max=0.12)
+        r_fail = rl_d.compute_verifiable_reward(failed, clean_pass_efficiency_bonus_max=0.12)
+        self.assertAlmostEqual(r_fast["efficiency_bonus"], 0.12, places=6)
+        self.assertAlmostEqual(r_fast["reward_total"], 1.12, places=6)
+        self.assertAlmostEqual(r_slow["efficiency_bonus"], 0.0, places=6)
+        self.assertAlmostEqual(r_slow["reward_total"], 1.0, places=6)
+        self.assertAlmostEqual(r_fail["efficiency_bonus"], 0.0, places=6)
+        self.assertLessEqual(r_fail["reward_total"], 0.0)
+
     def test_rloo_group_advantages_zero_mean_and_degenerate_detection(self) -> None:
         adv, is_valid = rl_d.compute_rloo_group_advantages([1.0, 1.0, 0.0, 0.0])
         self.assertTrue(is_valid)

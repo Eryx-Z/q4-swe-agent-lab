@@ -69,7 +69,7 @@ Multi-turn SWE trajectories suffer from **credit assignment dilution** under nai
 
 Supports **Dr.GRPO Clip-Higher**, **GSPO** (sequence-level geometric-mean importance ratio), and **CISPO** on the same `PackedInt4Linear` 31B LoRA engine:
 
-- **Verifiable Reward & Redlines-First Guard**: A passing patch that touches protected test/config paths or leaves untracked workspace scratch files is rejected *before* reward credit is assigned.
+- **Verifiable Reward & Redlines-First Guard**: A passing patch that touches protected test/config paths or leaves untracked workspace scratch files is rejected *before* reward credit is assigned. An optional bounded clean-pass efficiency bonus (`clean_pass_efficiency_bonus_max`, e.g., `0.12`) rewards concise tool-call counts and thought lengths strictly on `clean_pass` trajectories, preventing reward hacking on failed or scratch-polluted rollouts.
 - **Unbiased Group Advantage**: Computed over mixed-pass groups (`require_mixed_pass_groups=True`), capping negative active token weight to the positive group mean to prevent negative-gradient explosion on long failed trajectories.
 - **Negative Thought-Trigger Masking**: Masks the `<|channel>thought\n` opening trigger on negative-advantage trajectories so RL never suppresses autonomous reasoning entry after `<tool_response|>`.
 - **Strict TIS vs. Replay-Drift Separation**:
